@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finance Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --bg2: #13161f;
+    --bg3: #1a1e2a;
+    --surface: #20253a;
+    --surface2: #272d42;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #e8eaf0;
+    --muted: #7b82a0;
+    --muted2: #4a5070;
+    --accent: #5b7fff;
+    --accent2: #3d5ce0;
+    --green: #34d899;
+    --green-bg: rgba(52,216,153,0.1);
+    --red: #ff5c7a;
+    --red-bg: rgba(255,92,122,0.1);
+    --amber: #ffb836;
+    --amber-bg: rgba(255,184,54,0.1);
+    --purple: #a78bfa;
+    --font: 'Sora', sans-serif;
+    --mono: 'DM Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--bg2); border-right: 1px solid var(--border); padding: 0; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+  .main { overflow-y: auto; }
+
+  /* Sidebar */
+  .logo { padding: 28px 24px 24px; border-bottom: 1px solid var(--border); }
+  .logo-text { font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 11px; color: var(--muted); margin-top: 3px; font-family: var(--mono); letter-spacing: 0.5px; }
+
+  .nav { padding: 16px 12px; flex: 1; }
+  .nav-section { font-size: 10px; font-weight: 500; color: var(--muted2); letter-spacing: 1.2px; text-transform: uppercase; padding: 0 12px; margin: 8px 0 4px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 13.5px; color: var(--muted); transition: all 0.15s; margin: 1px 0; }
+  .nav-item:hover { background: var(--surface); color: var(--text); }
+  .nav-item.active { background: rgba(91,127,255,0.15); color: var(--accent); }
+  .nav-icon { width: 16px; height: 16px; opacity: 0.8; }
+
+  .sidebar-bottom { padding: 16px; border-top: 1px solid var(--border); }
+  .net-worth-card { background: var(--surface); border-radius: 10px; padding: 14px 16px; }
+  .nw-label { font-size: 10px; color: var(--muted); letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 6px; }
+  .nw-value { font-family: var(--mono); font-size: 20px; font-weight: 500; }
+  .nw-value.positive { color: var(--green); }
+  .nw-value.negative { color: var(--red); }
+
+  /* Main content */
+  .page { display: none; padding: 32px 36px; }
+  .page.active { display: block; }
+
+  .page-header { margin-bottom: 28px; }
+  .page-title { font-size: 24px; font-weight: 600; letter-spacing: -0.5px; }
+  .page-subtitle { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
+  /* Period tabs */
+  .period-tabs { display: flex; gap: 4px; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 4px; width: fit-content; margin-bottom: 24px; }
+  .period-tab { padding: 7px 18px; border-radius: 7px; font-size: 13px; cursor: pointer; color: var(--muted); transition: all 0.15s; font-family: var(--font); border: none; background: none; }
+  .period-tab.active { background: var(--accent); color: #fff; }
+
+  /* Period nav */
+  .period-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  .period-nav button { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 14px; cursor: pointer; font-size: 13px; transition: all 0.15s; }
+  .period-nav button:hover { border-color: var(--border2); }
+  .period-label { font-family: var(--mono); font-size: 14px; color: var(--text); min-width: 180px; text-align: center; }
+
+  /* Stats grid */
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 28px; }
+  .stat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
+  .stat-value { font-family: var(--mono); font-size: 22px; font-weight: 500; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.red { color: var(--red); }
+  .stat-value.blue { color: var(--accent); }
+  .stat-change { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* Chart */
+  .chart-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin-bottom: 28px; }
+  .chart-title { font-size: 14px; font-weight: 500; margin-bottom: 18px; color: var(--muted); }
+  .chart-wrap { position: relative; height: 220px; }
+
+  /* Transactions */
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .section-title { font-size: 15px; font-weight: 500; }
+  .tx-list { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+  .tx-item { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--border); transition: background 0.1s; }
+  .tx-item:last-child { border-bottom: none; }
+  .tx-item:hover { background: var(--surface); }
+  .tx-info { min-width: 0; }
+  .tx-desc { font-size: 14px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-meta { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; gap: 8px; }
+  .tx-cat { background: var(--surface2); color: var(--muted); border-radius: 4px; padding: 1px 7px; font-size: 11px; font-family: var(--mono); }
+  .tx-date { font-size: 11px; color: var(--muted2); }
+  .tx-amount { font-family: var(--mono); font-size: 14px; font-weight: 500; text-align: right; }
+  .tx-amount.income { color: var(--green); }
+  .tx-amount.expense { color: var(--red); }
+  .tx-del { background: none; border: none; color: var(--muted2); cursor: pointer; padding: 4px 8px; border-radius: 6px; font-size: 13px; transition: all 0.15s; opacity: 0; }
+  .tx-item:hover .tx-del { opacity: 1; }
+  .tx-del:hover { background: var(--red-bg); color: var(--red); }
+  .empty-state { text-align: center; padding: 48px; color: var(--muted); font-size: 14px; }
+
+  /* Add transaction form */
+  .add-form { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: 22px 24px; margin-bottom: 28px; }
+  .form-title { font-size: 14px; font-weight: 500; margin-bottom: 16px; color: var(--muted); }
+  .form-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 10px; align-items: end; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+  .form-input, .form-select { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 9px 12px; font-size: 13px; font-family: var(--font); transition: border-color 0.15s; outline: none; }
+  .form-input:focus, .form-select:focus { border-color: var(--accent); }
+  .form-select option { background: var(--surface); }
+  .btn-add { background: var(--accent); border: none; color: #fff; border-radius: 8px; padding: 9px 20px; font-size: 13px; font-family: var(--font); font-weight: 500; cursor: pointer; transition: background 0.15s; white-space: nowrap; height: 38px; }
+  .btn-add:hover { background: var(--accent2); }
+
+  /* Import section */
+  .import-zone { border: 2px dashed var(--border2); border-radius: 14px; padding: 48px; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--bg2); }
+  .import-zone:hover, .import-zone.drag-over { border-color: var(--accent); background: rgba(91,127,255,0.05); }
+  .import-icon { font-size: 36px; margin-bottom: 12px; }
+  .import-title { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+  .import-sub { font-size: 13px; color: var(--muted); }
+  .import-hint { font-size: 12px; color: var(--muted2); margin-top: 8px; }
+  #csv-input { display: none; }
+
+  /* Overview / all transactions chart */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+
+  /* Category breakdown */
+  .cat-list { display: flex; flex-direction: column; gap: 8px; }
+  .cat-item { display: flex; align-items: center; gap: 10px; }
+  .cat-bar-wrap { flex: 1; background: var(--surface); border-radius: 4px; height: 6px; overflow: hidden; }
+  .cat-bar { height: 100%; border-radius: 4px; transition: width 0.5s ease; }
+  .cat-name { font-size: 12px; color: var(--muted); min-width: 90px; }
+  .cat-val { font-family: var(--mono); font-size: 12px; min-width: 70px; text-align: right; }
+
+  /* Badge */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-family: var(--mono); }
+  .badge.income { background: var(--green-bg); color: var(--green); }
+  .badge.expense { background: var(--red-bg); color: var(--red); }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface); border: 1px solid var(--border2); border-radius: 10px; padding: 12px 18px; font-size: 13px; z-index: 9999; transform: translateY(80px); opacity: 0; transition: all 0.25s; max-width: 300px; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: var(--green); color: var(--green); }
+  .toast.error { border-color: var(--red); color: var(--red); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 3px; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { height: auto; position: static; flex-direction: row; flex-wrap: wrap; }
+    .form-row { grid-template-columns: 1fr 1fr; }
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-text">FinTrack</div>
+      <div class="logo-sub">PERSONAL FINANCE</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-section">Views</div>
+      <div class="nav-item active" onclick="showPage('dashboard')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" onclick="showPage('transactions')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        Transactions
+      </div>
+      <div class="nav-item" onclick="showPage('overview')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Overview
+      </div>
+      <div class="nav-section" style="margin-top:16px;">Import</div>
+      <div class="nav-item" onclick="showPage('import')">
+        <svg class="nav-icon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Import Statement
+      </div>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="net-worth-card">
+        <div class="nw-label">Net Balance</div>
+        <div class="nw-value" id="sidebar-net">$0.00</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Dashboard -->
+    <div class="page active" id="page-dashboard">
+      <div class="page-header">
+        <div class="page-title">Dashboard</div>
+        <div class="page-subtitle">Track your income and expenses by period</div>
+      </div>
+
+      <div class="period-tabs">
+        <button class="period-tab active" onclick="setPeriodView('week',this)">Week</button>
+        <button class="period-tab" onclick="setPeriodView('month',this)">Month</button>
+        <button class="period-tab" onclick="setPeriodView('year',this)">Year</button>
+      </div>
+
+      <div class="period-nav">
+        <button onclick="shiftPeriod(-1)">← Prev</button>
+        <div class="period-label" id="period-label">—</div>
+        <button onclick="shiftPeriod(1)">Next →</button>
+        <button onclick="goToToday()" style="margin-left:auto;">Today</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Income</div>
+          <div class="stat-value green" id="dash-income">$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Expenses</div>
+          <div class="stat-value red" id="dash-expense">$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Net</div>
+          <div class="stat-value blue" id="dash-net">$0.00</div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-title">Income vs Expenses</div>
+        <div class="chart-wrap"><canvas id="dashChart" role="img" aria-label="Income vs expenses bar chart"></canvas></div>
+      </div>
+
+      <!-- Add form -->
+      <div class="add-form">
+        <div class="form-title">Add Transaction</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Description</label>
+            <input class="form-input" id="tx-desc" placeholder="e.g. Grocery shopping" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Amount ($)</label>
+            <input class="form-input" id="tx-amount" type="number" step="0.01" placeholder="0.00" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select class="form-select" id="tx-cat">
+              <option value="Income">Income</option>
+              <option value="Salary">Salary</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Dining">Dining</option>
+              <option value="Transport">Transport</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Health">Health</option>
+              <option value="Utilities">Utilities</option>
+              <option value="Housing">Housing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Type</label>
+            <select class="form-select" id="tx-type">
+              <option value="income">Income</option>
+              <option value="expense" selected>Expense</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">&nbsp;</label>
+            <button class="btn-add" onclick="addTransaction()">+ Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div class="section-title">Transactions in Period</div>
+      </div>
+      <div class="tx-list" id="dash-tx-list"></div>
+    </div>
+
+    <!-- Transactions page -->
+    <div class="page" id="page-transactions">
+      <div class="page-header">
+        <div class="page-title">All Transactions</div>
+        <div class="page-subtitle">Complete transaction history</div>
+      </div>
+
+      <div class="add-form">
+        <div class="form-title">Add Transaction</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Description</label>
+            <input class="form-input" id="tx-desc2" placeholder="e.g. Grocery shopping" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Amount ($)</label>
+            <input class="form-input" id="tx-amount2" type="number" step="0.01" placeholder="0.00" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select class="form-select" id="tx-cat2">
+              <option value="Income">Income</option>
+              <option value="Salary">Salary</option>
+              <option value="Groceries">Groceries</option>
+              <option value="Dining">Dining</option>
+              <option value="Transport">Transport</option>
+              <option value="Shopping">Shopping</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Health">Health</option>
+              <option value="Utilities">Utilities</option>
+              <option value="Housing">Housing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Type</label>
+            <select class="form-select" id="tx-type2">
+              <option value="income">Income</option>
+              <option value="expense" selected>Expense</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">&nbsp;</label>
+            <button class="btn-add" onclick="addTransaction2()">+ Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div class="section-title">History</div>
+        <div style="font-size:12px;color:var(--muted)" id="tx-count-label"></div>
+      </div>
+      <div class="tx-list" id="all-tx-list"></div>
+    </div>
+
+    <!-- Overview page -->
+    <div class="page" id="page-overview">
+      <div class="page-header">
+        <div class="page-title">Overview</div>
+        <div class="page-subtitle">All-time income and expense visualization</div>
+      </div>
+
+      <div class="stats-grid" style="margin-bottom:28px;">
+        <div class="stat-card">
+          <div class="stat-label">Total Income</div>
+          <div class="stat-value green" id="ov-income">$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Expenses</div>
+          <div class="stat-value red" id="ov-expense">$0.00</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Net Balance</div>
+          <div class="stat-value blue" id="ov-net">$0.00</div>
+        </div>
+      </div>
+
+      <div class="chart-card" style="margin-bottom:20px;">
+        <div class="chart-title">Monthly Income vs Expenses (all time)</div>
+        <div class="chart-wrap" style="height:260px;"><canvas id="overviewChart" role="img" aria-label="Monthly income and expenses all time"></canvas></div>
+      </div>
+
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Expense breakdown by category</div>
+          <div class="chart-wrap" style="height:220px;"><canvas id="pieChart" role="img" aria-label="Expense category pie chart"></canvas></div>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Top expense categories</div>
+          <div class="cat-list" id="cat-breakdown" style="margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Import page -->
+    <div class="page" id="page-import">
+      <div class="page-header">
+        <div class="page-title">Import Statement</div>
+        <div class="page-subtitle">Import Chase bank CSV statement</div>
+      </div>
+
+      <div class="import-zone" onclick="document.getElementById('csv-input').click()" id="drop-zone">
+        <div class="import-icon">📄</div>
+        <div class="import-title">Drop your Chase CSV here</div>
+        <div class="import-sub">or click to browse files</div>
+        <div class="import-hint">Supports Chase bank monthly statement CSV format</div>
+      </div>
+      <input type="file" id="csv-input" accept=".csv" onchange="handleCSV(this)" />
+
+      <div style="margin-top:20px;background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:18px 22px;">
+        <div style="font-size:13px;font-weight:500;margin-bottom:10px;color:var(--muted);">Chase CSV format guide</div>
+        <div style="font-size:12px;color:var(--muted2);line-height:1.8;">
+          Chase exports CSV with columns: <span style="font-family:var(--mono);color:var(--muted);background:var(--surface);padding:1px 6px;border-radius:4px;">Transaction Date, Post Date, Description, Category, Type, Amount, Memo</span><br>
+          • Negative amounts = purchases (expenses)<br>
+          • Positive amounts = payments/credits (income)<br>
+          • All transactions will be imported automatically
+        </div>
+      </div>
+
+      <div id="import-preview" style="margin-top:24px;"></div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ---- Data store ----
+let transactions = JSON.parse(localStorage.getItem('ft-transactions') || '[]');
+let periodView = 'month';
+let periodOffset = 0;
+let dashChartInst = null;
+let overviewChartInst = null;
+let pieChartInst = null;
+
+const INCOME_CATS = ['Income','Salary','Freelance','Investment','Refund'];
+const CAT_COLORS = ['#5b7fff','#34d899','#ff5c7a','#ffb836','#a78bfa','#38bdf8','#fb923c','#e879f9','#4ade80','#f87171'];
+
+function save() {
+  localStorage.setItem('ft-transactions', JSON.stringify(transactions));
+}
+
+function fmt(n) {
+  return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(()=>{ t.className = 'toast'; }, 2800);
+}
+
+// ---- Navigation ----
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if(id==='dashboard') renderDashboard();
+  if(id==='transactions') renderAllTx();
+  if(id==='overview') renderOverview();
+}
+
+// ---- Period logic ----
+function getPeriodRange() {
+  const now = new Date();
+  let start, end, label;
+  if(periodView==='week') {
+    const day = now.getDay();
+    const monday = new Date(now); monday.setDate(now.getDate() - day + (day===0?-6:1) + periodOffset*7);
+    monday.setHours(0,0,0,0);
+    const sunday = new Date(monday); sunday.setDate(monday.getDate()+6); sunday.setHours(23,59,59,999);
+    start=monday; end=sunday;
+    label = monday.toLocaleDateString('en-US',{month:'short',day:'numeric'}) + ' – ' + sunday.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+  } else if(periodView==='month') {
+    const d = new Date(now.getFullYear(), now.getMonth()+periodOffset, 1);
+    start = new Date(d.getFullYear(), d.getMonth(), 1);
+    end = new Date(d.getFullYear(), d.getMonth()+1, 0, 23,59,59,999);
+    label = d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  } else {
+    const yr = now.getFullYear()+periodOffset;
+    start = new Date(yr,0,1); end = new Date(yr,11,31,23,59,59,999);
+    label = String(yr);
+  }
+  return {start,end,label};
+}
+
+function setPeriodView(v,el) {
+  periodView=v; periodOffset=0;
+  document.querySelectorAll('.period-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  renderDashboard();
+}
+function shiftPeriod(d){ periodOffset+=d; renderDashboard(); }
+function goToToday(){ periodOffset=0; renderDashboard(); }
+
+// ---- Add transaction ----
+function addTx(descId, amtId, catId, typeId) {
+  const desc = document.getElementById(descId).value.trim();
+  const amt = parseFloat(document.getElementById(amtId).value);
+  const cat = document.getElementById(catId).value;
+  const type = document.getElementById(typeId).value;
+  if(!desc){ showToast('Please enter a description','error'); return; }
+  if(isNaN(amt)||amt<=0){ showToast('Please enter a valid amount','error'); return; }
+  const tx = { id: Date.now()+Math.random(), desc, amount: type==='income'?amt:-amt, category:cat, date: new Date().toISOString(), type };
+  transactions.unshift(tx);
+  save();
+  [descId,amtId].forEach(id=>document.getElementById(id).value='');
+  showToast('Transaction added');
+  updateSidebarNet();
+  renderDashboard();
+  renderAllTx();
+}
+function addTransaction(){ addTx('tx-desc','tx-amount','tx-cat','tx-type'); }
+function addTransaction2(){ addTx('tx-desc2','tx-amount2','tx-cat2','tx-type2'); }
+
+function deleteTransaction(id) {
+  transactions = transactions.filter(t=>t.id!==id);
+  save(); updateSidebarNet(); renderDashboard(); renderAllTx();
+  showToast('Deleted');
+}
+
+// ---- Render helpers ----
+function txHTML(tx) {
+  const isIncome = tx.amount >= 0;
+  const d = new Date(tx.date).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+  return `<div class="tx-item">
+    <div class="tx-info">
+      <div class="tx-desc">${tx.desc}</div>
+      <div class="tx-meta"><span class="tx-cat">${tx.category}</span><span class="tx-date">${d}</span></div>
+    </div>
+    <span class="badge ${isIncome?'income':'expense'}">${isIncome?'income':'expense'}</span>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <div class="tx-amount ${isIncome?'income':'expense'}">${fmt(tx.amount)}</div>
+      <button class="tx-del" onclick="deleteTransaction(${tx.id})" title="Delete">✕</button>
+    </div>
+  </div>`;
+}
+
+function updateSidebarNet() {
+  const net = transactions.reduce((s,t)=>s+t.amount,0);
+  const el = document.getElementById('sidebar-net');
+  el.textContent = fmt(net);
+  el.className = 'nw-value ' + (net>=0?'positive':'negative');
+}
+
+// ---- Dashboard ----
+function renderDashboard() {
+  const {start,end,label} = getPeriodRange();
+  document.getElementById('period-label').textContent = label;
+  const filtered = transactions.filter(t=>{ const d=new Date(t.date); return d>=start&&d<=end; });
+  const income = filtered.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0);
+  const expense = Math.abs(filtered.filter(t=>t.amount<0).reduce((s,t)=>s+t.amount,0));
+  const net = income - expense;
+  document.getElementById('dash-income').textContent = fmt(income);
+  document.getElementById('dash-expense').textContent = fmt(expense);
+  const netEl = document.getElementById('dash-net');
+  netEl.textContent = fmt(net);
+  netEl.className = 'stat-value ' + (net>=0?'green':'red');
+
+  // Chart
+  const labels = [], incData = [], expData = [];
+  if(periodView==='month') {
+    const days = Math.ceil((end-start)/(1000*60*60*24));
+    for(let i=0;i<days;i+=3) {
+      const ds = new Date(start); ds.setDate(start.getDate()+i);
+      const de = new Date(ds); de.setDate(ds.getDate()+2); de.setHours(23,59,59,999);
+      const chunk = filtered.filter(t=>{ const d=new Date(t.date); return d>=ds&&d<=de; });
+      labels.push(ds.getDate()+'/'+( ds.getMonth()+1));
+      incData.push(chunk.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0));
+      expData.push(Math.abs(chunk.filter(t=>t.amount<0).reduce((s,t)=>s+t.amount,0)));
+    }
+  } else if(periodView==='week') {
+    const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    for(let i=0;i<7;i++) {
+      const ds = new Date(start); ds.setDate(start.getDate()+i); ds.setHours(0,0,0,0);
+      const de = new Date(ds); de.setHours(23,59,59,999);
+      const chunk = filtered.filter(t=>{ const d=new Date(t.date); return d>=ds&&d<=de; });
+      labels.push(days[i]);
+      incData.push(chunk.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0));
+      expData.push(Math.abs(chunk.filter(t=>t.amount<0).reduce((s,t)=>s+t.amount,0)));
+    }
+  } else {
+    const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    for(let m=0;m<12;m++) {
+      const ds=new Date(start.getFullYear(),m,1), de=new Date(start.getFullYear(),m+1,0,23,59,59,999);
+      const chunk=filtered.filter(t=>{ const d=new Date(t.date); return d>=ds&&d<=de; });
+      labels.push(months[m]);
+      incData.push(chunk.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0));
+      expData.push(Math.abs(chunk.filter(t=>t.amount<0).reduce((s,t)=>s+t.amount,0)));
+    }
+  }
+
+  if(dashChartInst) dashChartInst.destroy();
+  dashChartInst = new Chart(document.getElementById('dashChart'), {
+    type:'bar',
+    data:{ labels, datasets:[
+      {label:'Income',data:incData,backgroundColor:'rgba(52,216,153,0.7)',borderRadius:4},
+      {label:'Expenses',data:expData,backgroundColor:'rgba(255,92,122,0.6)',borderRadius:4}
+    ]},
+    options:{ responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7b82a0',font:{size:11}}},
+        y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7b82a0',font:{size:11},callback:v=>'$'+v.toLocaleString()}}
+      }
+    }
+  });
+
+  // Transactions
+  const list = document.getElementById('dash-tx-list');
+  if(filtered.length===0){ list.innerHTML='<div class="empty-state">No transactions in this period</div>'; return; }
+  list.innerHTML = filtered.map(txHTML).join('');
+}
+
+// ---- All transactions ----
+function renderAllTx() {
+  const list = document.getElementById('all-tx-list');
+  document.getElementById('tx-count-label').textContent = transactions.length + ' transactions';
+  if(transactions.length===0){ list.innerHTML='<div class="empty-state">No transactions yet</div>'; return; }
+  list.innerHTML = transactions.map(txHTML).join('');
+}
+
+// ---- Overview ----
+function renderOverview() {
+  const income = transactions.filter(t=>t.amount>0).reduce((s,t)=>s+t.amount,0);
+  const expense = Math.abs(transactions.filter(t=>t.amount<0).reduce((s,t)=>s+t.amount,0));
+  const net = income-expense;
+  document.getElementById('ov-income').textContent = fmt(income);
+  document.getElementById('ov-expense').textContent = fmt(expense);
+  const netEl = document.getElementById('ov-net');
+  netEl.textContent = fmt(net);
+  netEl.className = 'stat-value '+(net>=0?'green':'red');
+
+  // Monthly chart - all time
+  const monthly = {};
+  transactions.forEach(t=>{
+    const d=new Date(t.date);
+    const key=d.getFullYear()+'-'+(d.getMonth()+1).toString().padStart(2,'0');
+    if(!monthly[key]) monthly[key]={inc:0,exp:0};
+    if(t.amount>0) monthly[key].inc+=t.amount;
+    else monthly[key].exp+=Math.abs(t.amount);
+  });
+  const sortedKeys = Object.keys(monthly).sort();
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const ovLabels = sortedKeys.map(k=>{ const [y,m]=k.split('-'); return months[parseInt(m)-1]+' '+y.slice(2); });
+
+  if(overviewChartInst) overviewChartInst.destroy();
+  overviewChartInst = new Chart(document.getElementById('overviewChart'), {
+    type:'bar',
+    data:{ labels:ovLabels, datasets:[
+      {label:'Income',data:sortedKeys.map(k=>monthly[k].inc),backgroundColor:'rgba(52,216,153,0.7)',borderRadius:4},
+      {label:'Expenses',data:sortedKeys.map(k=>monthly[k].exp),backgroundColor:'rgba(255,92,122,0.6)',borderRadius:4}
+    ]},
+    options:{ responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7b82a0',font:{size:11},maxRotation:45}},
+        y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#7b82a0',font:{size:11},callback:v=>'$'+v.toLocaleString()}}
+      }
+    }
+  });
+
+  // Category breakdown
+  const cats = {};
+  transactions.filter(t=>t.amount<0).forEach(t=>{
+    cats[t.category] = (cats[t.category]||0)+Math.abs(t.amount);
+  });
+  const sortedCats = Object.entries(cats).sort((a,b)=>b[1]-a[1]);
+  const maxCat = sortedCats[0]?.[1]||1;
+  document.getElementById('cat-breakdown').innerHTML = sortedCats.slice(0,7).map(([name,val],i)=>`
+    <div class="cat-item">
+      <span class="cat-name">${name}</span>
+      <div class="cat-bar-wrap"><div class="cat-bar" style="width:${(val/maxCat*100).toFixed(1)}%;background:${CAT_COLORS[i%CAT_COLORS.length]}"></div></div>
+      <span class="cat-val" style="color:${CAT_COLORS[i%CAT_COLORS.length]}">${fmt(val)}</span>
+    </div>
+  `).join('');
+
+  // Pie chart
+  if(sortedCats.length===0) return;
+  if(pieChartInst) pieChartInst.destroy();
+  pieChartInst = new Chart(document.getElementById('pieChart'), {
+    type:'doughnut',
+    data:{
+      labels:sortedCats.slice(0,7).map(([n])=>n),
+      datasets:[{data:sortedCats.slice(0,7).map(([,v])=>v),backgroundColor:CAT_COLORS.slice(0,7),borderWidth:0,hoverOffset:4}]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{display:false}}
+    }
+  });
+}
+
+// ---- Chase CSV Import ----
+function handleCSV(input) {
+  const file = input.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e => parseChaseCSV(e.target.result);
+  reader.readAsText(file);
+}
+
+function parseChaseCSV(text) {
+  const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+  if(lines.length<2){ showToast('CSV appears empty','error'); return; }
+
+  // Detect Chase format: "Transaction Date,Post Date,Description,Category,Type,Amount,Memo"
+  const header = lines[0].toLowerCase();
+  const isChase = header.includes('transaction date') && header.includes('description') && header.includes('amount');
+
+  if(!isChase){ showToast('Format not recognized. Expecting Chase CSV.','error'); return; }
+
+  const cols = parseCSVLine(lines[0]);
+  const idxDate = cols.findIndex(c=>c.toLowerCase().includes('transaction date'));
+  const idxDesc = cols.findIndex(c=>c.toLowerCase()==='description');
+  const idxCat  = cols.findIndex(c=>c.toLowerCase()==='category');
+  const idxAmt  = cols.findIndex(c=>c.toLowerCase()==='amount');
+
+  const imported = [];
+  for(let i=1;i<lines.length;i++) {
+    const row = parseCSVLine(lines[i]);
+    if(row.length<4) continue;
+    const dateStr = row[idxDate]||'';
+    const desc    = row[idxDesc]||'Unknown';
+    const cat     = row[idxCat]||'Other';
+    const amtStr  = row[idxAmt]||'0';
+    const amt     = parseFloat(amtStr.replace(/[^0-9.\-]/g,''));
+    if(isNaN(amt)) continue;
+    // Chase: negative = debit (expense), positive = credit (income/payment)
+    const date = new Date(dateStr);
+    if(isNaN(date.getTime())) continue;
+    imported.push({
+      id: Date.now()+Math.random()+i,
+      desc: desc.replace(/"/g,''),
+      amount: amt, // keep sign as-is from Chase
+      category: mapChaseCategory(cat),
+      date: date.toISOString(),
+      type: amt>=0?'income':'expense'
+    });
+  }
+
+  if(imported.length===0){ showToast('No valid transactions found','error'); return; }
+
+  // Preview
+  const preview = document.getElementById('import-preview');
+  preview.innerHTML = `
+    <div style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;">
+      <div style="font-size:15px;font-weight:500;">Preview — ${imported.length} transactions</div>
+      <button class="btn-add" onclick="confirmImport()">Import All</button>
+    </div>
+    <div class="tx-list" id="import-list">${imported.slice(0,20).map(txHTML).join('')}</div>
+    ${imported.length>20?`<div style="text-align:center;padding:14px;font-size:13px;color:var(--muted)">...and ${imported.length-20} more</div>`:''}
+  `;
+  window._pendingImport = imported;
+}
+
+function confirmImport() {
+  if(!window._pendingImport) return;
+  transactions = [...window._pendingImport, ...transactions];
+  save(); updateSidebarNet();
+  window._pendingImport = null;
+  document.getElementById('import-preview').innerHTML = '';
+  document.getElementById('csv-input').value='';
+  showToast(`Imported successfully`);
+}
+
+function mapChaseCategory(cat) {
+  const map = {
+    'Food & Drink':'Dining','Groceries':'Groceries','Gas':'Transport','Travel':'Transport',
+    'Shopping':'Shopping','Health & Wellness':'Health','Bills & Utilities':'Utilities',
+    'Entertainment':'Entertainment','Personal':'Other','Payments and Transfers':'Income',
+    'Home':'Housing','Income':'Income'
+  };
+  return map[cat] || cat || 'Other';
+}
+
+function parseCSVLine(line) {
+  const result=[], re=/(".*?"|[^",]+|(?<=,)(?=,))/g;
+  let m;
+  // Simple CSV parser handling quoted fields
+  const cols=[];
+  let cur='', inQ=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'){inQ=!inQ;}
+    else if(c===','&&!inQ){cols.push(cur.trim());cur='';}
+    else{cur+=c;}
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+// ---- Drag & drop ----
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover',e=>{ e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop',e=>{ e.preventDefault(); dropZone.classList.remove('drag-over'); const f=e.dataTransfer.files[0]; if(f){ const r=new FileReader(); r.onload=ev=>parseChaseCSV(ev.target.result); r.readAsText(f); } });
+
+// ---- Init ----
+updateSidebarNet();
+renderDashboard();
+</script>
+</body>
+</html>
